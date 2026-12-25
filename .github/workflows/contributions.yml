@@ -1,0 +1,22 @@
+name: Update contribution card
+on:
+  schedule:
+    - cron: '17 1 * * *' # daily, 06:47 IST
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 .github/contributions.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: |
+          git diff --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update contribution card' contributions.svg
+          git push
