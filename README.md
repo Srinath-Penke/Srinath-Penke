@@ -18,6 +18,6 @@ I am the sun; the languages I work in are the planets, and my projects are their
 
 <img src="./elements.svg" width="100%" alt="Languages: Java, SQL, Groovy, Gherkin. Services: gRPC, Protocol Buffers, JAX-RS, OpenAPI. Data: PostgreSQL, jOOQ, JDBC, HikariCP. Security: OAuth 2.0, PKCE, Access control. Testing: JUnit, Mockito, JaCoCo, Golden SQL tests. Cloud + AI: AWS certified, Claude skills, MCP">
 
-<img src="./contributions.svg" width="100%" alt="135 contributions in the last year, 10 active days, longest streak 3 days, as of 2026-12-25.">
+<img src="./contributions.svg" width="100%" alt="142 contributions in the last year, 10 active days, longest streak 3 days, as of 2026-12-25.">
 
 [LinkedIn](https://www.linkedin.com/in/srinathpenke)
