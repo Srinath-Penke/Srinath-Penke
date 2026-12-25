@@ -1,32 +1,33 @@
 """Redraws every profile card. Runs in GitHub Actions; see workflows/profile.yml.
 
-GitHub supplies: photo, company, location, comets, repository cards, new languages, contributions.
+GitHub supplies: photo, company, location, asteroids, repository cards, new languages, contributions.
 Edit by hand: the block below. Saving it on main redraws the cards.
 """
 import base64, datetime as dt, glob, json, math, os, random, re, subprocess, textwrap
 from html import escape
 
 # ---------- edit by hand ----------
-LOGIN, NAME, ROLE = 'Srinath-Penke', 'Srinath Penke', 'Backend engineer, Java'
+LOGIN, NAME, ROLE = 'Srinath-Penke', 'Srinath Penke', 'SDE-2, Java'
 CERT = 'AWS Solutions Architect – Associate'
 STARTED = dt.date(2022, 10, 1)
 PLATFORMS, CONNECTORS, MERGED_PRS = '~20', '7', '260+'
-HIDDEN = {LOGIN, 'LeetCode'}  # public repositories that get no card or comet
+HIDDEN = {LOGIN, 'LeetCode'}  # public repositories that get no card or asteroid
 BIO = ['I connect an analytics platform to cloud data warehouses: connectors, SQL', 'generation, OAuth sign-in, metadata and the public APIs on top. I own the', 'backend that turns warehouse semantic models into BI models.']
 # language, % of my merged work commits that touch it, light colour, dark colour, what I use it for
-PLANETS = [('Java', 85, '#fdba74', '#c2410c', ['Warehouse connectors', 'OAuth sign-in', 'REST and gRPC services']),
-           ('Groovy', 9, '#7dd3fc', '#0369a1', ['Gradle builds', 'Jenkins jobs']),
-           ('Gherkin', 7, '#6ee7b7', '#047857', ['End-to-end API scenarios']),
-           ('Protobuf', 6, '#c4b5fd', '#6d28d9', ['Metadata types', 'Service contracts']),
-           ('SQL', 4, '#93c5fd', '#1d4ed8', ['Expected queries for each warehouse dialect']),
-           ('YAML', 4, '#fda4af', '#be123c', ['OpenAPI specs', 'Semantic model samples'])]
+MOONS = [('Java', 85, '#fb923c', '#9a3412', ['Warehouse connectors', 'OAuth sign-in', 'REST and gRPC services']),
+         ('Groovy', 9, '#fde047', '#a16207', ['Gradle builds', 'Jenkins jobs']),
+         ('Gherkin', 7, '#6ee7b7', '#047857', ['End-to-end API scenarios']),
+         ('Protobuf', 6, '#c4b5fd', '#6d28d9', ['Metadata types', 'Service contracts']),
+         ('SQL', 4, '#60a5fa', '#1d4ed8', ['Expected queries for each warehouse dialect']),
+         ('YAML', 4, '#fda4af', '#be123c', ['OpenAPI specs', 'Semantic model samples'])]
 EL = [('Languages', ['Java', 'SQL', 'Groovy', 'Gherkin']), ('Services', ['gRPC', 'Protocol Buffers', 'JAX-RS', 'OpenAPI']), ('Data', ['PostgreSQL', 'jOOQ', 'JDBC', 'HikariCP']),
       ('Security', ['OAuth 2.0', 'PKCE', 'Access control']), ('Testing', ['JUnit', 'Mockito', 'JaCoCo', 'Golden SQL tests']), ('Cloud + AI', ['AWS certified', 'Claude skills', 'MCP'])]
-WORK = [('semantic-models', 'Semantic model import', ['Turns warehouse semantic views', 'into BI models: metadata type,', 'sync and a public REST API.'], 'Java · protobuf · OpenAPI', '2026', 'model', '#7dd3fc', '#0369a1'),
- ('oauth', 'OAuth 2.0 + PKCE', ['Password-free warehouse sign-in:', 'PKCE for Snowflake, Databricks;', 'OAuth for Redshift.'], 'OAuth 2.0 · PKCE · Java', '2023–2026', 'lock', '#c4b5fd', '#6d28d9'),
- ('connectors', 'Seven connectors', ['SQL Server, Athena, SingleStore,', 'RDS, Aurora, AlloyDB and Db2:', 'SQL dialect, tests, rollout.'], 'Java · jOOQ · JDBC', '2022–2024', 'hub', '#6ee7b7', '#047857'),
- ('private-network', 'Private-network access', ['One reusable proxy socket layer', 'that lets connectors reach', 'private-network warehouses.'], 'Java · JDBC · HikariCP', '2024', 'tunnel', '#fdba74', '#c2410c'),
- ('rest-apis', 'Public REST APIs', ['Contract-first endpoints for', 'calendars and semantic models,', 'with stable, typed errors.'], 'OpenAPI · JAX-RS · gRPC', '2025–2026', 'api', '#fda4af', '#be123c')]
+# file, title, text, up to four languages its commits touch most, years, picture, light colour, dark colour, short name
+PLANETS = [('semantic-models', 'Semantic model import', ['Turns warehouse semantic views', 'into BI models: metadata type,', 'sync and a public REST API.'], ['Java', 'YAML', 'Groovy', 'Protobuf'], '2026', 'model', '#7dd3fc', '#0369a1', 'Semantic models'),
+ ('oauth', 'OAuth 2.0 + PKCE', ['Password-free warehouse sign-in:', 'PKCE for Snowflake, Databricks;', 'OAuth for Redshift.'], ['Java', 'Gherkin', 'Protobuf', 'Groovy'], '2023–2026', 'lock', '#c4b5fd', '#6d28d9', 'OAuth + PKCE'),
+ ('connectors', 'Seven connectors', ['SQL Server, Athena, SingleStore,', 'RDS, Aurora, AlloyDB and Db2:', 'SQL dialect, tests, rollout.'], ['Java', 'SQL', 'Gherkin', 'Protobuf'], '2022–2024', 'hub', '#6ee7b7', '#047857', 'Connectors'),
+ ('private-network', 'Private-network access', ['One reusable proxy socket layer', 'that lets connectors reach', 'private-network warehouses.'], ['Java', 'Gherkin'], '2024', 'tunnel', '#fdba74', '#c2410c', 'Private network'),
+ ('rest-apis', 'Public REST APIs', ['Contract-first endpoints for', 'calendars and semantic models,', 'with stable, typed errors.'], ['Java', 'YAML', 'Gherkin'], '2025–2026', 'api', '#fda4af', '#be123c', 'REST APIs')]
 
 # ---------- data from GitHub; any failure stops here, before a card is touched ----------
 def gh(*args): return json.loads(subprocess.run(['gh', 'api', *args], check=True, capture_output=True, text=True).stdout)
@@ -34,8 +35,8 @@ QUERY = '''query($login:String!){user(login:$login){contributionsCollection{cont
 totalContributions weeks{contributionDays{date contributionCount contributionLevel}}}}}}'''
 calendar = gh('graphql', '-f', f'query={QUERY}', '-f', f'login={LOGIN}')['data']['user']['contributionsCollection']['contributionCalendar']
 user = gh(f'users/{LOGIN}')
-# size 0 = empty
-repos = [r for r in gh(f'users/{LOGIN}/repos?per_page=100&sort=pushed') if r['size'] and r['name'] not in HIDDEN and not (r['private'] or r['fork'] or r['archived'])]
+public = [r for r in gh(f'users/{LOGIN}/repos?per_page=100&sort=pushed') if r['name'] not in HIDDEN and not (r['private'] or r['fork'] or r['archived'])]
+repos = [r for r in public if r['size']]  # size 0 = empty: an asteroid, but no card yet
 AV = 'data:image/jpeg;base64,' + base64.b64encode(subprocess.run(['curl', '-sfL', '-m', '30', f'https://github.com/{LOGIN}.png?size=160'], check=True, capture_output=True).stdout).decode()
 EL[0][1].extend(sorted({r['language'] for r in repos if r['language'] and len(r['language']) < 12} - set(EL[0][1]))[:1])  # one more fits the card
 today = dt.date.fromisoformat(calendar['weeks'][-1]['contributionDays'][-1]['date'])
@@ -51,7 +52,14 @@ GLYPH = {  # own simple drawings in a 24-unit box, not vendor logos
  'Gherkin': f'<g {S}><path d="M-8 -5L-6 -3L-3 -7M-8 4L-6 6L-3 2M1 -5H8M1 4H8"/></g>',
  'Protobuf': f'<g {S}><path d="M-4 -8C-8 -8 -5 0 -9 0C-5 0 -8 8 -4 8M4 -8C8 -8 5 0 9 0C5 0 8 8 4 8M0 -3H.1M0 3H.1"/></g>',
  'SQL': f'<g {S}><ellipse cy="-6" rx="7" ry="3"/><path d="M-7 -6V6C-7 10 7 10 7 6V-6M-7 0C-7 4 7 4 7 0"/></g>',
- 'YAML': f'<g {S}><path d="M-8 -6H2M-4 0H8M-4 6H5"/></g>'}
+ 'YAML': f'<g {S}><path d="M-8 -6H2M-4 0H8M-4 6H5"/></g>',
+ 'model': f'<g {S}><path d="M-9 8H9M-6 8V2M0 8V-3M6 8V-8"/></g>',
+ 'lock': f'<g {S}><rect x="-7" y="-1" width="14" height="10" rx="2"/><path d="M-4 -1V-4A4 4 0 0 1 4 -4V-1M0 3V5"/></g>',
+ 'hub': f'<g {S}><circle r="3"/><path d="M0 -3V-8M3 1L8 4M-3 1L-8 4"/><path d="M0 -9H.1M9 5H9.1M-9 5H-8.9" stroke-width="4.5"/></g>',
+ 'tunnel': f'<g {S}><path d="M-9 -6V6M9 -6V6M-5 0H5M2 -3L5 0L2 3"/></g>',
+ 'api': f'<g {S}><path d="M-5 -5L-9 0L-5 5M5 -5L9 0L5 5M2 -7L-2 7"/></g>'}
+LIGHT = {m[0]: m[2] for m in MOONS}
+ROCK = '<path d="M-7 -3L-2 -7L5 -5L8 1L4 6L-3 7L-8 2Z" fill="#8b8f9e" stroke="#c9cede" stroke-width="1"/><circle cx="-1" cy="-1" r="1.7" fill="#5d6172"/><circle cx="3" cy="3" r="1.1" fill="#5d6172"/>'
 def grad(i, a, b): return f'<radialGradient id="{i}" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="{a}"/><stop offset="1" stop-color="{b}"/></radialGradient>'
 def clip(t, n): return t if len(t) <= n else t[:n-1] + '…'
 def stars(w, h, seed, k):
@@ -68,29 +76,37 @@ def svg(name, w, h, title, desc, body, defs='', css='', k=9000):
 ''')
 
 
-# --- scene: one planet per ring, one shared period, so planets never meet
+# --- scene: one planet per ring, asteroids on the last ring, one shared period, so nothing meets
 W, H, CX, CY, PER = 900, 560, 450, 282, 84
-RINGS = [(158+44*i, 104+18*i) for i in range(6)]
-PHASE = [0, .5, .19, .69, .36, .86]
-RAD = [25, 22, 21, 19, 19, 19]
+RINGS = [(172+38*i, 116+16*i) for i in range(6)]
+PHASE = [0, .5, .19, .69, .36]
+RAD = [24, 24, 24, 21, 21]
+BELT = [.86, .02, .6]  # phases of the named asteroids
 css = ''.join(f'@keyframes x{i}{{from{{transform:translateX(-{rx}px)}}to{{transform:translateX({rx}px)}}}}@keyframes y{i}{{from{{transform:translateY(-{ry}px)}}to{{transform:translateY({ry}px)}}}}' for i, (rx, ry) in enumerate(RINGS))
 css += f'.o{{animation-duration:{PER/2}s;animation-timing-function:cubic-bezier(.3642,0,.6358,1);animation-iteration-count:infinite;animation-direction:alternate}}.m{{animation:m 9s linear infinite}}@keyframes m{{to{{transform:rotate(360deg)}}}}.lb{{font-size:13.5px;text-anchor:middle;paint-order:stroke;stroke:#04050d;stroke-width:4px}}'
-css += '.c{animation:c 11s ease-out infinite;opacity:0}@keyframes c{0%{transform:translate(-70px,-20px);opacity:0}12%{opacity:1}55%{transform:translate(0,0);opacity:1}75%{opacity:0}100%{transform:translate(0,0);opacity:0}}'
-defs = '<radialGradient id="halo"><stop offset=".3" stop-color="#ffc94d" stop-opacity=".6"/><stop offset="1" stop-color="#ffb020" stop-opacity="0"/></radialGradient><clipPath id="face"><circle r="40"/></clipPath><linearGradient id="tail"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient>'
-defs += ''.join(grad(f'p{i}', p[2], p[3]) for i, p in enumerate(PLANETS))
+defs = '<radialGradient id="halo"><stop offset=".3" stop-color="#ffc94d" stop-opacity=".6"/><stop offset="1" stop-color="#ffb020" stop-opacity="0"/></radialGradient><clipPath id="face"><circle r="40"/></clipPath>'
+defs += ''.join(grad(f'p{i}', p[6], p[7]) for i, p in enumerate(PLANETS))
 b = '<text x="26" y="36" style="letter-spacing:1.8px">SOLAR SYSTEM · @' + LOGIN.upper() + '</text>'
-comets = [r['name'] for r in repos[:2]]
-for (x, y, dl), l in zip(((128, 84, 0), (778, 78, 5.5)), comets):
-    b += f'<g class="c" style="animation-delay:-{dl}s"><path d="M{x-88} {y-25}L{x} {y}" stroke="url(#tail)" stroke-width="2"/><circle cx="{x}" cy="{y}" r="3.4" fill="#fff"/><text x="{x+9}" y="{y-3}" style="font-size:12.5px">{clip(l, 14)}</text></g>'
-b += f'<g transform="translate({CX} {CY})">' + ''.join(f'<ellipse rx="{rx}" ry="{ry}" fill="none" stroke="#8fa0c4" stroke-opacity=".3" stroke-dasharray="2 5"/>' for rx, ry in RINGS)
+asteroids = [r['name'] for r in public[:len(BELT)]]
+b += f'<g transform="translate({CX} {CY})">' + ''.join(f'<ellipse rx="{rx}" ry="{ry}" fill="none" stroke="#8fa0c4" stroke-opacity=".3" stroke-dasharray="2 5"/>' for rx, ry in RINGS[:5])
 b += f'<circle class="tw" r="104" fill="url(#halo)"/><image href="{AV}" x="-40" y="-40" width="80" height="80" clip-path="url(#face)"/><circle r="40" fill="none" stroke="{GOLD}" stroke-width="3.5"/>'
-for i, (n, pc, _, _, uses) in enumerate(PLANETS):
-    r, ph, moons = RAD[i], PHASE[i], len(uses)
-    b += f'<g class="o" style="animation-name:x{i};animation-delay:-{ph*PER:.2f}s"><g class="o" style="animation-name:y{i};animation-delay:-{(ph+.75)%1*PER:.2f}s">'
-    b += f'<g class="m" style="animation-duration:{8+i*2}s">' + ''.join(f'<circle cx="{(r+8)*math.cos(q):.1f}" cy="{(r+8)*math.sin(q):.1f}" r="2.4" fill="#fff"/>' for q in (2*math.pi*j/moons for j in range(moons))) + '</g>'
-    b += f'<circle r="{r}" fill="url(#p{i})"/><g transform="scale({r/17:.2f})">{GLYPH[n]}</g><text class="lb" y="{r+22}">{n} {pc}%</text></g></g>'
-b += '</g>' + f'<text class="d" x="{W-26}" y="{H-16}" text-anchor="end">planets = languages · % = my work commits that touch each{" · comets = recent pushes" * bool(comets)}</text>'
-svg('solar-system', W, H, f'Solar system of {NAME}', NAME + ' is the sun. Planets are languages, with the share of work commits that touch each: ' + ', '.join(f'{p[0]} {p[1]}%' for p in PLANETS) + '.' + (' Comets are recently pushed repositories: ' + ', '.join(comets) + '.' if comets else ''), b, defs, css, 5200)
+def orbit(ring, ph, body): return f'<g class="o" style="animation-name:x{ring};animation-delay:-{ph*PER:.2f}s"><g class="o" style="animation-name:y{ring};animation-delay:-{(ph+.75)%1*PER:.2f}s">{body}</g></g>'
+if asteroids:
+    rnd, (rx, ry) = random.Random(7), RINGS[5]
+    for q in (2*math.pi*j/150 for j in range(150)):
+        k = 1 + rnd.uniform(-.022, .022)
+        b += f'<circle cx="{rx*k*math.cos(q):.0f}" cy="{ry*k*math.sin(q):.0f}" r="{rnd.choice([.8, 1.1, 1.6])}" fill="#a3a8b8" opacity="{rnd.uniform(.35, .8):.2f}"/>'
+for i, p in enumerate(PLANETS):
+    r, langs = RAD[i], p[3]
+    moons = ''.join(f'<circle cx="{(r+9)*math.cos(q):.1f}" cy="{(r+9)*math.sin(q):.1f}" r="4.2" fill="{LIGHT[l]}" stroke="#04050d"/>' for l, q in ((l, 2*math.pi*j/len(langs)) for j, l in enumerate(langs)))
+    b += orbit(i, PHASE[i], f'<g class="m" style="animation-duration:{10+i*2}s">{moons}</g><circle r="{r}" fill="url(#p{i})"/><g transform="scale({r/17:.2f})">{GLYPH[p[5]]}</g><text class="lb" y="{r+26}">{p[8]}</text>')
+for ph, n in zip(BELT, asteroids): b += orbit(5, ph, f'{ROCK}<text class="lb" y="22" style="font-size:12.5px">{escape(clip(n, 21))}</text>')
+b += f'</g><text class="d" x="26" y="{H-16}">moons:</text>'
+x = 84
+for n, _, c1, *_ in MOONS:
+    b += f'<circle cx="{x}" cy="{H-20}" r="4.5" fill="{c1}"/><text class="d" x="{x+9}" y="{H-16}">{n}</text>'; x += len(n)*7.9+27
+b += f'<text class="d" x="{W-26}" y="{H-16}" text-anchor="end">planets = projects{" · asteroids = public repos" * bool(asteroids)}</text>'
+svg('solar-system', W, H, f'Solar system of {NAME}', NAME + ' is the sun. Planets are projects and their moons are the languages used: ' + '; '.join(f'{p[8]} ({", ".join(p[3])})' for p in PLANETS) + '.' + (' Asteroids are public repositories: ' + ', '.join(asteroids) + '.' if asteroids else ''), b, defs, css, 5200)
 
 # --- the sun
 b = f'<text class="k" x="36" y="46">THE SUN</text><text class="n" x="36" y="92" style="font-size:32px">{NAME}</text>'
@@ -101,7 +117,7 @@ for x, (n, l) in zip((36, 290, 480, 670), st): b += f'<text class="n" x="{x}" y=
 b += f'<g transform="translate(786 116)"><circle class="tw" r="92" fill="url(#halo)"/><image href="{AV}" x="-62" y="-62" width="124" height="124" clip-path="url(#f2)"/><circle r="62" fill="none" stroke="{GOLD}" stroke-width="4"/></g>'
 svg('about', 900, 322, f'The sun: {NAME}', ' '.join(BIO) + ' ' + ', '.join(f'{n} {l}' for n, l in st) + '.', b, '<radialGradient id="halo"><stop offset=".5" stop-color="#ffc94d" stop-opacity=".5"/><stop offset="1" stop-color="#ffb020" stop-opacity="0"/></radialGradient><clipPath id="f2"><circle r="62"/></clipPath>')
 
-# --- moons
+# --- planets (projects) and asteroids (public repositories)
 A = f'{S} opacity=".95"'
 art = {
  'model': f'<g {A}><rect x="14" y="16" width="26" height="38" rx="4"/><path d="M20 26H34M20 34H34M20 42H28M48 35H64M58 29L64 35L58 41M76 54V38M86 54V26M96 54V16"/></g>',
@@ -110,27 +126,29 @@ art = {
  'tunnel': f'<g {A}><rect x="10" y="24" width="18" height="22" rx="3"/><rect x="82" y="24" width="18" height="22" rx="3"/><path d="M28 28H82M28 42H82" stroke-dasharray="4 5"/><path d="M42 35H68M62 30L68 35L62 40"/></g>',
  'api': f'<g {A}><path d="M34 18L16 35L34 52M76 18L94 35L76 52M62 14L48 56"/></g>',
  'repo': f'<g {A}><circle cx="40" cy="18" r="6"/><circle cx="40" cy="52" r="6"/><circle cx="72" cy="26" r="6"/><path d="M40 24V46M72 32C72 42 52 38 43 46"/></g>'}
-MOON_COLORS = [('#fde68a', '#b45309'), ('#7dd3fc', '#0369a1'), ('#c4b5fd', '#6d28d9')]
-moons = [('moon-'+m[0], *m[1:]) for m in WORK]
-for i, r in enumerate(repos[:3]):  # newest pushes; more would bury the work cards
-    lang = r['language'] or 'Code'
+ROCK_COLORS = [('#fde68a', '#b45309'), ('#7dd3fc', '#0369a1'), ('#c4b5fd', '#6d28d9')]
+cards = [('planet-'+p[0], *p[1:8]) for p in PLANETS]
+for i, r in enumerate(repos[:3]):  # newest pushes; more would bury the project cards
     text = textwrap.wrap(r['description'] or 'Public repository on GitHub.', 31, max_lines=3, placeholder='…')
-    moons.append((f"repo-{r['name']}", clip(r['name'], 22), text, f'{lang} · public repo', 'open →', 'repo', *MOON_COLORS[i]))
-for i, (f, t, d, stack, when, a_, c1, c2) in enumerate(moons, 1):
-    b = f'<text class="k" x="26" y="38">MOON {i:02}</text><text class="n" x="26" y="72" style="font-size:21px">{escape(t)}</text>'
+    cards.append((f"repo-{r['name']}", clip(r['name'], 22), text, [clip(r['language'] or 'Code', 16)], 'open →', 'repo', *ROCK_COLORS[i]))
+for i, (f, t, d, langs, when, a_, c1, c2) in enumerate(cards):
+    rock = i >= len(PLANETS)
+    b = f'<text class="k" x="26" y="38">{f"ASTEROID {i-len(PLANETS)+1:02}" if rock else f"PLANET {i+1:02}"}</text><text class="n" x="26" y="72" style="font-size:21px">{escape(t)}</text>'
     b += ''.join(f'<text class="p" x="26" y="{102+j*22}">{escape(l)}</text>' for j, l in enumerate(d))
     b += f'<rect x="314" y="58" width="110" height="70" rx="8" fill="{c2}" fill-opacity=".38" stroke="{c1}" stroke-opacity=".45"/><g transform="translate(314 58)">{art[a_]}</g>'
-    b += f'<circle cx="400" cy="32" r="12" fill="url(#g)"/><ellipse cx="400" cy="32" rx="20" ry="5" fill="none" stroke="#dbe4f5" stroke-opacity=".7" stroke-width="1.4" transform="rotate(-16 400 32)" stroke-dasharray="33 18 100"/>'
-    b += f'<circle cx="31" cy="178" r="5" fill="{c1}"/><text class="d" x="44" y="182">{stack}</text><text class="d" x="424" y="182" text-anchor="end">{when}</text>'
-    svg(f, 450, 204, t, ' '.join(d) + f' {stack}. {when}'.replace(' open →', ''), b, grad('g', c1, c2))
+    b += f'<g transform="translate(400 32) scale(1.4)">{ROCK}</g>' if rock else '<circle cx="400" cy="32" r="12" fill="url(#g)"/><ellipse cx="400" cy="32" rx="20" ry="5" fill="none" stroke="#dbe4f5" stroke-opacity=".7" stroke-width="1.4" transform="rotate(-16 400 32)" stroke-dasharray="33 18 100"/>'
+    x = 31
+    for l in langs: b += f'<circle cx="{x}" cy="178" r="5" fill="{LIGHT.get(l, '#c9cede')}"/><text class="d" x="{x+10}" y="182">{escape(l)}</text>'; x += len(l)*7.9+27
+    b += f'<text class="d" x="424" y="182" text-anchor="end">{when}</text>'
+    svg(f, 450, 204, t, ' '.join(d) + f' {", ".join(langs)}. ' + ('Public repository.' if rock else when), b, grad('g', c1, c2))
 
-# --- planets
-b = '<text class="k" x="36" y="46">PLANETS</text><text class="d" x="864" y="46" text-anchor="end">languages · share of my work commits that touch each, 2022–2026</text>'
-for i, (n, pc, c1, c2, uses) in enumerate(PLANETS):
+# --- moons (languages)
+b = '<text class="k" x="36" y="46">MOONS</text><text class="d" x="864" y="46" text-anchor="end">languages · share of my work commits that touch each, 2022–2026</text>'
+for i, (n, pc, c1, c2, uses) in enumerate(MOONS):
     y = 84 + i*48
     b += f'<circle cx="52" cy="{y+4}" r="17" fill="url(#q{i})"/><g transform="translate(52 {y+4})">{GLYPH[n]}</g><text x="84" y="{y+10}" class="n" style="font-size:17px">{n}</text>'
     b += f'<rect x="196" y="{y-6}" width="594" height="10" rx="5" fill="#fff" fill-opacity=".1"/><rect x="196" y="{y-6}" width="{594*pc/100:.0f}" height="10" rx="5" fill="{c1}"/><text x="864" y="{y+4}" text-anchor="end">{pc}%</text><text class="d" x="196" y="{y+22}">{' · '.join(uses)}</text>'
-svg('planets', 900, 368, 'Planets', 'Share of work commits that touch each language: ' + '. '.join(f'{p[0]} {p[1]}%, for {", ".join(p[4])}' for p in PLANETS) + '.', b, ''.join(grad(f'q{i}', p[2], p[3]) for i, p in enumerate(PLANETS)))
+svg('moons', 900, 368, 'Moons', 'Share of work commits that touch each language: ' + '. '.join(f'{p[0]} {p[1]}%, for {", ".join(p[4])}' for p in MOONS) + '.', b, ''.join(grad(f'q{i}', p[2], p[3]) for i, p in enumerate(MOONS)))
 
 # --- elements (stack)
 COL = ['#fdba74', '#93c5fd', '#6ee7b7', '#c4b5fd', '#fde68a', '#fda4af']
@@ -167,16 +185,16 @@ b += f'<text class="d" x="36" y="246">public GitHub activity as of {today.day} {
 
 svg('contributions', 900, 268, 'Orbit log', f"{plural(total, 'contribution')} in the last year, {plural(active, 'active day')}, longest streak {plural(streak, 'day')}, as of {today}.", b)
 
-# --- README: refresh alt texts and the cards between the moons markers
+# --- README: refresh alt texts and the cards between the cards markers
 alt = lambda f: re.search(r'<desc id="d">(.*?)</desc>', open(f'{f}.svg', encoding='utf-8').read())[1].replace('"', '&quot;')
-cards = []
-for f, *_ in moons:
+imgs = []
+for f, *_ in cards:
     img = f'<img src="./{f}.svg" width="49%" alt="">'
-    cards.append(f'<a href="https://github.com/{LOGIN}/{f[5:]}">{img}</a>' if f.startswith('repo-') else img)
+    imgs.append(f'<a href="https://github.com/{LOGIN}/{f[5:]}">{img}</a>' if f.startswith('repo-') else img)
 text = open('README.md', encoding='utf-8').read()
-text, n = re.subn(r'(<!-- moons -->\n).*?(<!-- /moons -->)', lambda m: m[1] + '\n'.join(cards) + '\n' + m[2], text, flags=re.S)
-assert n == 1, 'README.md needs one <!-- moons --> ... <!-- /moons --> block'
+text, n = re.subn(r'(<!-- cards -->\n).*?(<!-- /cards -->)', lambda m: m[1] + '\n'.join(imgs) + '\n' + m[2], text, flags=re.S)
+assert n == 1, 'README.md needs one <!-- cards --> ... <!-- /cards --> block'
 text = re.sub(r'(<img src="\./([\w.-]+)\.svg"[^>]*alt=")[^"]*', lambda m: m[1] + alt(m[2]), text)
 open('README.md', 'w', encoding='utf-8').write(text)
-for old in set(glob.glob('repo-*.svg')) - {f'{m[0]}.svg' for m in moons}: os.remove(old)
+for old in {f for g in ('repo-*', 'planet*', 'moon*') for f in glob.glob(g + '.svg')} - {'moons.svg'} - {f'{c[0]}.svg' for c in cards}: os.remove(old)
 print('repos', [r['name'] for r in repos], '| contributions', total, '|', today)
