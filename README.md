@@ -17,6 +17,6 @@ I am the sun; the data platforms I build for are the planets, and my projects ar
 
 <img src="./elements.svg" width="100%" alt="Languages: Java, SQL, TypeScript, Groovy. Services: gRPC, Protocol Buffers, JAX-RS, OpenAPI. Data: PostgreSQL, jOOQ, JDBC, HikariCP. Security: OAuth 2.0, PKCE, Access control. Testing: JUnit, Mockito, JaCoCo, Golden SQL tests. Cloud + AI: AWS certified, Claude skills, MCP">
 
-<img src="./contributions.svg" width="100%" alt="135 contributions in the last year, 10 active days, longest streak 3 days, as of 2026-12-25.">
+<img src="./contributions.svg" width="100%" alt="Orbit log: public GitHub contributions over the last 26 weeks, with active days, longest streak and yearly total. Updated daily.">
 
 [LeetCode](https://github.com/Srinath-Penke/LeetCode) · [LinkedIn](https://www.linkedin.com/in/srinathpenke)
